@@ -1,0 +1,57 @@
+name: Deploy to Azure App Service
+
+# Builds the Angular UI into the Spring Boot jar and deploys one app to Azure App Service.
+# Needs two settings in the repo (Settings > Secrets and variables > Actions):
+#   secret   AZURE_WEBAPP_PUBLISH_PROFILE  (download it from the App Service's Overview page)
+#   variable AZURE_WEBAPP_NAME             (the App Service name)
+# Until both exist, the workflow builds and tests everything and skips the deploy step.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    env:
+      HAS_AZURE: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE != '' && vars.AZURE_WEBAPP_NAME != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build Angular UI
+        working-directory: frontend
+        run: |
+          npm ci
+          npx ng build
+
+      - name: Bundle the UI into the API so Azure serves both from one app
+        run: |
+          mkdir -p backend/src/main/resources/static
+          cp -r frontend/dist/frontend/browser/* backend/src/main/resources/static/
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Test and package the jar
+        working-directory: backend
+        run: mvn -B package
+
+      - name: Deploy to Azure App Service
+        if: env.HAS_AZURE == 'true'
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: backend/target/promo-pricing-api.jar
+
+      - name: Note when Azure is not set up yet
+        if: env.HAS_AZURE != 'true'
+        run: echo "::notice::Azure secrets not configured; built and tested the deployable jar but skipped the deploy."

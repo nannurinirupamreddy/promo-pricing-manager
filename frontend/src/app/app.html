@@ -1,0 +1,126 @@
+<main>
+  <header>
+    <h1>Promo Pricing Manager</h1>
+    <p class="sub">
+      What every product sells for on a given day, which promotion set the price, and the margin left.
+      @if (minMargin() !== null) {
+        Promotions can never push margin below <strong>{{ minMargin() }}%</strong>.
+      }
+    </p>
+  </header>
+
+  <section>
+    <div class="bar">
+      <h2>Prices</h2>
+      <label>
+        Price date
+        <input type="date" [value]="priceDate()" (change)="changeDate($any($event.target).value)" />
+      </label>
+    </div>
+
+    @if (loadError()) {
+      <p class="error" role="alert">{{ loadError() }}</p>
+    }
+
+    <table aria-label="Prices">
+      <thead>
+        <tr>
+          <th>SKU</th><th>Product</th><th class="num">List</th><th class="num">Price</th>
+          <th class="num">Discount</th><th>Promotion</th><th class="num">Margin</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (p of products(); track p.id) {
+          <tr>
+            <td>{{ p.sku }}</td>
+            <td>{{ p.name }}</td>
+            <td class="num">{{ p.quote.listPrice | currency }}</td>
+            <td class="num price">{{ p.quote.finalPrice | currency }}</td>
+            <td class="num">{{ p.quote.discount | currency }}</td>
+            <td>
+              {{ p.quote.appliedPromotion ?? '—' }}
+              @if (p.quote.floorApplied) {
+                <span class="badge" title="The promotion was limited to keep the minimum margin">margin floor</span>
+              }
+            </td>
+            <td class="num">{{ p.quote.marginPercent | number: '1.2-2' }}%</td>
+          </tr>
+        } @empty {
+          <tr><td colspan="7" class="empty">{{ loading() ? 'Loading…' : 'No products yet.' }}</td></tr>
+        }
+      </tbody>
+    </table>
+  </section>
+
+  <section class="grid">
+    <div>
+      <h2>Promotions</h2>
+      <table aria-label="Promotions">
+        <thead>
+          <tr><th>Product</th><th>Promotion</th><th class="num">Discount</th><th>Runs</th><th></th></tr>
+        </thead>
+        <tbody>
+          @for (promo of promotions(); track promo.id) {
+            <tr>
+              <td>{{ promo.productName }}</td>
+              <td>{{ promo.name }}</td>
+              <td class="num">
+                {{ promo.type === 'PERCENT_OFF' ? (promo.value | number) + '%' : (promo.value | currency) }}
+              </td>
+              <td>{{ promo.startDate }} → {{ promo.endDate }}</td>
+              <td><button type="button" class="link" (click)="removePromotion(promo.id)">Remove</button></td>
+            </tr>
+          } @empty {
+            <tr><td colspan="5" class="empty">No promotions.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <form [formGroup]="form" (ngSubmit)="addPromotion()" aria-label="New promotion">
+      <h2>New promotion</h2>
+      <label>
+        Product
+        <select formControlName="productId">
+          @for (p of products(); track p.id) {
+            <option [ngValue]="p.id">{{ p.name }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Name
+        <input formControlName="name" placeholder="Back to school 15%" />
+      </label>
+      @if (form.controls.name.touched && form.controls.name.invalid) {
+        <p class="error">Give the promotion a name.</p>
+      }
+      <div class="row">
+        <label>
+          Type
+          <select formControlName="type">
+            <option value="PERCENT_OFF">Percent off</option>
+            <option value="AMOUNT_OFF">Amount off</option>
+          </select>
+        </label>
+        <label>
+          Value
+          <input type="number" step="0.01" min="0.01" formControlName="value" />
+        </label>
+      </div>
+      <div class="row">
+        <label>Starts <input type="date" formControlName="startDate" /></label>
+        <label>Ends <input type="date" formControlName="endDate" /></label>
+      </div>
+      @if (form.hasError('percentTooHigh')) {
+        <p class="error">A percent discount can't be more than 100.</p>
+      }
+      @if (form.hasError('endBeforeStart')) {
+        <p class="error">The end date can't be before the start date.</p>
+      }
+      @if (saveError()) {
+        <p class="error" role="alert">{{ saveError() }}</p>
+      }
+      <button type="submit" [disabled]="form.invalid">Add promotion</button>
+    </form>
+  </section>
+</main>
